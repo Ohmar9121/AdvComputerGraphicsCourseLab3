@@ -8,6 +8,7 @@
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/type_ptr.hpp>
 
 #include "Libs/Window.h"
 #include "Libs/Shader.h"
@@ -51,6 +52,22 @@ struct MeshGL
             glDeleteVertexArrays(1, &VAO);
         VAO = VBO = EBO = 0;
         indexCount = 0;
+    }
+};
+
+struct LinesGL
+{
+    GLuint VAO = 0, VBO = 0;
+    GLsizei vertexCount = 0;
+
+    void destroy()
+    {
+        if (VBO)
+            glDeleteBuffers(1, &VBO);
+        if (VAO)
+            glDeleteVertexArrays(1, &VAO);
+        VAO = VBO = 0;
+        vertexCount = 0;
     }
 };
 
@@ -238,146 +255,421 @@ static void setWindowTitle(GLFWwindow *w, Mode mode, int N)
     glfwSetWindowTitle(w, title.c_str());
 }
 // LAB 2 main
-int main()
+// int main()
+// {
+//     Window mainWindow(WIDTH, HEIGHT, 3, 3);
+//     if (mainWindow.initialise() != 0)
+//     {
+//         std::cerr << "Failed to initialize window.\n";
+//         return 1;
+//     }
+//     GLFWwindow *w = mainWindow.getWindow();
+//     glfwSetWindowTitle(w, "Lab 2 - Physically Based Rendering (PBR)");
+//     glEnable(GL_DEPTH_TEST);
+//     glDepthFunc(GL_LESS);
+//     // PBR shader
+//     Shader pbr;
+//     pbr.CreateFromFiles("Shaders/Lab2/pbr.vert", "Shaders/Lab2/pbr.frag");
+//     GLuint uModel = pbr.GetUniformLocation("uModel");
+//     GLuint uView = pbr.GetUniformLocation("uView");
+//     GLuint uProj = pbr.GetUniformLocation("uProj");
+//     GLuint uCamPos = pbr.GetUniformLocation("uCamPos");
+//     GLuint uAlbedo = pbr.GetUniformLocation("uAlbedo");
+//     GLuint uMetallic = pbr.GetUniformLocation("uMetallic");
+//     GLuint uRoughness = pbr.GetUniformLocation("uRoughness");
+//     GLuint uAO = pbr.GetUniformLocation("uAO");
+//     auto srgbToLinear = [](glm::vec3 c)
+//     {
+//         return glm::vec3(std::pow(c.x, 2.2f), std::pow(c.y, 2.2f), std::pow(c.z, 2.2f));
+//     };
+//     GLuint uLightCount = pbr.GetUniformLocation("uLightCount");
+//     // arrays: "uLightPos[0]" etc
+//     GLuint uLightPos0 = pbr.GetUniformLocation("uLightPos[0]");
+//     GLuint uLightCol0 = pbr.GetUniformLocation("uLightColor[0]");
+//     // Build meshes
+//     MeshGL sphere = makeSphere(32, 64);
+//     glm::vec3 camPos(0.0f, 0.0f, 13.5f);
+//     glm::mat4 view = glm::lookAt(camPos, glm::vec3(0, 0, 0), glm::vec3(0, 1, 0));
+//     glm::mat4 proj = glm::perspective(glm::radians(45.0f),
+//                                       float(WIDTH) / float(HEIGHT),
+//                                       0.1f, 100.0f);
+//     glClearColor(0.08f, 0.08f, 0.10f, 1.0f);
+//     float metallic = 0.0f;
+//     float roughness = 0.35f;
+//     glm::vec3 albedo(0.95f, 0.0f, 0.0f);
+//     float ao = 1.0f;
+//     // Helper clamp
+//     auto clampf = [](float x, float lo, float hi)
+//     { return std::max(lo, std::min(hi, x)); };
+//     while (!glfwWindowShouldClose(w))
+//     {
+//         glfwPollEvents();
+//         // --- One-press-per-action input (avoids fast auto-repeat when key is held)
+//         static int prev[GLFW_KEY_LAST + 1] = {0};
+//         auto pressedOnce = [&](int key) -> bool
+//         {
+//             int cur = glfwGetKey(w, key);
+//             bool fired = (cur == GLFW_PRESS && prev[key] != GLFW_PRESS);
+//             prev[key] = cur;
+//             return fired;
+//         };
+//         if (pressedOnce(GLFW_KEY_ESCAPE))
+//             glfwSetWindowShouldClose(w, GLFW_TRUE);
+//         const float step = 0.05f;
+//         // cycle albedo presets to see material response better
+//         if (pressedOnce(GLFW_KEY_C))
+//         {
+//             static int preset = 0;
+//             preset = (preset + 1) % 4;
+//             if (preset == 0)
+//                 albedo = glm::vec3(0.95f, 0.00f, 0.00f); // red
+//             if (preset == 1)
+//                 albedo = glm::vec3(0.00f, 0.65f, 1.00f); // blue-ish
+//             if (preset == 2)
+//                 albedo = glm::vec3(0.95f, 0.85f, 0.30f); // gold-ish base
+//             if (preset == 3)
+//                 albedo = glm::vec3(0.90f, 0.90f, 0.90f); // neutral
+//         }
+//         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+//         pbr.UseShader();
+//         glUniformMatrix4fv(uView, 1, GL_FALSE, &view[0][0]);
+//         glUniformMatrix4fv(uProj, 1, GL_FALSE, &proj[0][0]);
+//         glUniform3f(uCamPos, camPos.x, camPos.y, camPos.z);
+//         float t = static_cast<float>(glfwGetTime());
+//         // Circular motion around the grid
+//         glm::vec3 lightPos0(6.0f * std::cos(t * 0.7f), 4.0f, 6.0f * std::sin(t * 0.7f));
+//         glm::vec3 lightPos1(6.0f * std::cos(t * 0.7f + 3.14159f), 4.0f, 6.0f * std::sin(t * 0.7f + 3.14159f));
+//         glm::vec3 lightPos2(0.0f, 6.0f + 1.5f * std::sin(t * 1.3f), 0.0f);
+//         glm::vec3 lightPos3(8.0f * std::cos(t * 0.35f), -2.5f, 8.0f * std::sin(t * 0.35f));
+//         // Intensities (HDR-ish)
+//         glm::vec3 lightCol0(80.0f, 80.0f, 80.0f);
+//         glm::vec3 lightCol1(50.0f, 50.0f, 50.0f);
+//         glm::vec3 lightCol2(30.0f, 30.0f, 30.0f);
+//         glm::vec3 lightCol3(10.0f, 10.0f, 10.0f);
+//         glUniform1i(uLightCount, 4);
+//         glUniform3fv(pbr.GetUniformLocation("uLightPos[0]"), 1, &lightPos0[0]);
+//         glUniform3fv(pbr.GetUniformLocation("uLightPos[1]"), 1, &lightPos1[0]);
+//         glUniform3fv(pbr.GetUniformLocation("uLightPos[2]"), 1, &lightPos2[0]);
+//         glUniform3fv(pbr.GetUniformLocation("uLightPos[3]"), 1, &lightPos3[0]);
+//         // Upload colors
+//         glUniform3fv(pbr.GetUniformLocation("uLightColor[0]"), 1, &lightCol0[0]);
+//         glUniform3fv(pbr.GetUniformLocation("uLightColor[1]"), 1, &lightCol1[0]);
+//         glUniform3fv(pbr.GetUniformLocation("uLightColor[2]"), 1, &lightCol2[0]);
+//         glUniform3fv(pbr.GetUniformLocation("uLightColor[3]"), 1, &lightCol3[0]);
+//         // ---- Material constants
+//         glm::vec3 albedoSRGB = albedo;
+//         glm::vec3 albedoLin = srgbToLinear(albedoSRGB);
+//         glUniform3f(uAlbedo, albedoLin.x, albedoLin.y, albedoLin.z);
+//         glUniform1f(uAO, ao);
+//         // ---- Grid parameters
+//         const int rows = 5;         // metallic
+//         const int cols = 5;         // roughness
+//         const float spacing = 2.2f; // distance between spheres
+//         const float startX = -0.5f * (cols - 1) * spacing;
+//         const float startY = -0.5f * (rows - 1) * spacing;
+//         // Draw spheres
+//         glBindVertexArray(sphere.VAO);
+//         for (int r = 0; r < rows; r++)
+//         {
+//             // metallic from 0 -> 1 across rows
+//             float m = float(r) / float(rows - 1); // 0..1
+//             glUniform1f(uMetallic, m);
+//             for (int c = 0; c < cols; c++)
+//             {
+//                 // roughness from 0.05 -> 1 across columns
+//                 float t = float(c) / float(cols - 1);     // 0..1
+//                 float rough = 0.05f + t * (1.0f - 0.05f); // 0.05..1
+//                 glUniform1f(uRoughness, rough);
+//                 float x = startX + c * spacing;
+//                 float y = startY + (rows - 1 - r) * spacing; // top row = r=0
+//                 glm::mat4 model(1.0f);
+//                 model = glm::translate(model, glm::vec3(x, y, 0.0f));
+//                 model = glm::scale(model, glm::vec3(1.0f)); // optional
+//                 glUniformMatrix4fv(uModel, 1, GL_FALSE, &model[0][0]);
+//                 glDrawElements(GL_TRIANGLES, sphere.indexCount, GL_UNSIGNED_INT, 0);
+//             }
+//         }
+//         glBindVertexArray(0);
+//         glUseProgram(0);
+//         glfwSwapBuffers(w);
+//     }
+//     sphere.destroy();
+//     return 0;
+// }
+
+struct Node
 {
-    Window mainWindow(WIDTH, HEIGHT, 3, 3);
-    if (mainWindow.initialise() != 0)
+    int parent = -1;
+    glm::mat4 localFrame = glm::mat4(1.0f);
+    glm::mat4 worldFrame = glm::mat4(1.0f);
+    glm::mat4 drawFromFrame = glm::mat4(1.0f);
+    glm::vec3 color = glm::vec3(1.0f);
+};
+
+static void updateWorldFrames(std::vector<Node> &nodes)
+{
+    for (size_t i = 0; i < nodes.size(); i++)
     {
-        std::cerr << "Failed to initialize window.\n";
-        return 1;
+        if (nodes[i].parent < 0)
+        {
+            nodes[i].worldFrame = nodes[i].localFrame;
+        }
+        else
+        {
+            nodes[i].worldFrame =
+                nodes[nodes[i].parent].worldFrame *
+                nodes[i].localFrame;
+        }
     }
-    GLFWwindow *w = mainWindow.getWindow();
-    glfwSetWindowTitle(w, "Lab 2 - Physically Based Rendering (PBR)");
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LESS);
-    // PBR shader
-    Shader pbr;
-    pbr.CreateFromFiles("Shaders/Lab2/pbr.vert", "Shaders/Lab2/pbr.frag");
-    GLuint uModel = pbr.GetUniformLocation("uModel");
-    GLuint uView = pbr.GetUniformLocation("uView");
-    GLuint uProj = pbr.GetUniformLocation("uProj");
-    GLuint uCamPos = pbr.GetUniformLocation("uCamPos");
-    GLuint uAlbedo = pbr.GetUniformLocation("uAlbedo");
-    GLuint uMetallic = pbr.GetUniformLocation("uMetallic");
-    GLuint uRoughness = pbr.GetUniformLocation("uRoughness");
-    GLuint uAO = pbr.GetUniformLocation("uAO");
-    auto srgbToLinear = [](glm::vec3 c)
-    {
-        return glm::vec3(std::pow(c.x, 2.2f), std::pow(c.y, 2.2f), std::pow(c.z, 2.2f));
+}
+
+static LinesGL makeAxes(float s = 0.7f)
+{
+    float data[] = {
+        0, 0, 0, 1, 0, 0, s, 0, 0, 1, 0, 0,
+        0, 0, 0, 0, 1, 0, 0, s, 0, 0, 1, 0,
+        0, 0, 0, 0, 0, 1, 0, 0, s, 0, 0, 1};
+
+    LinesGL l;
+    glGenVertexArrays(1, &l.VAO);
+    glBindVertexArray(l.VAO);
+
+    glGenBuffers(1, &l.VBO);
+    glBindBuffer(GL_ARRAY_BUFFER, l.VBO);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(data), data, GL_STATIC_DRAW);
+
+    // pos (vec3) at location 0
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void *)0);
+    glEnableVertexAttribArray(0);
+    // color (vec3) at location 1
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, 6 * sizeof(float), (void *)(3 * sizeof(float)));
+    glEnableVertexAttribArray(1);
+
+    glBindVertexArray(0);
+    l.vertexCount = 6; // 3 lines x 2 vertices
+    return l;
+}
+
+static MeshGL makeBox(float w = 0.5f, float h = 1.0f, float d = 0.5f)
+{
+    float x = w * 0.5f, y = h * 0.5f, z = d * 0.5f;
+
+    // Each row: px,py,pz, nx,ny,nz, u,v
+    std::vector<float> v = {
+        // Front face (normal 0,0,1)
+        -x,
+        -y,
+        z,
+        0,
+        0,
+        1,
+        0,
+        0,
+        x,
+        -y,
+        z,
+        0,
+        0,
+        1,
+        1,
+        0,
+        x,
+        y,
+        z,
+        0,
+        0,
+        1,
+        1,
+        1,
+        -x,
+        y,
+        z,
+        0,
+        0,
+        1,
+        0,
+        1,
+        // Back face (normal 0,0,-1)
+        x,
+        -y,
+        -z,
+        0,
+        0,
+        -1,
+        0,
+        0,
+        -x,
+        -y,
+        -z,
+        0,
+        0,
+        -1,
+        1,
+        0,
+        -x,
+        y,
+        -z,
+        0,
+        0,
+        -1,
+        1,
+        1,
+        x,
+        y,
+        -z,
+        0,
+        0,
+        -1,
+        0,
+        1,
+        // Left face (normal -1,0,0)
+        -x,
+        -y,
+        -z,
+        -1,
+        0,
+        0,
+        0,
+        0,
+        -x,
+        -y,
+        z,
+        -1,
+        0,
+        0,
+        1,
+        0,
+        -x,
+        y,
+        z,
+        -1,
+        0,
+        0,
+        1,
+        1,
+        -x,
+        y,
+        -z,
+        -1,
+        0,
+        0,
+        0,
+        1,
+        // Right face (normal 1,0,0)
+        x,
+        -y,
+        z,
+        1,
+        0,
+        0,
+        0,
+        0,
+        x,
+        -y,
+        -z,
+        1,
+        0,
+        0,
+        1,
+        0,
+        x,
+        y,
+        -z,
+        1,
+        0,
+        0,
+        1,
+        1,
+        x,
+        y,
+        z,
+        1,
+        0,
+        0,
+        0,
+        1,
+        // Top face (normal 0,1,0)
+        -x,
+        y,
+        z,
+        0,
+        1,
+        0,
+        0,
+        0,
+        x,
+        y,
+        z,
+        0,
+        1,
+        0,
+        1,
+        0,
+        x,
+        y,
+        -z,
+        0,
+        1,
+        0,
+        1,
+        1,
+        -x,
+        y,
+        -z,
+        0,
+        1,
+        0,
+        0,
+        1,
+        // Bottom face (normal 0,-1,0)
+        -x,
+        -y,
+        -z,
+        0,
+        -1,
+        0,
+        0,
+        0,
+        x,
+        -y,
+        -z,
+        0,
+        -1,
+        0,
+        1,
+        0,
+        x,
+        -y,
+        z,
+        0,
+        -1,
+        0,
+        1,
+        1,
+        -x,
+        -y,
+        z,
+        0,
+        -1,
+        0,
+        0,
+        1,
     };
-    GLuint uLightCount = pbr.GetUniformLocation("uLightCount");
-    // arrays: "uLightPos[0]" etc
-    GLuint uLightPos0 = pbr.GetUniformLocation("uLightPos[0]");
-    GLuint uLightCol0 = pbr.GetUniformLocation("uLightColor[0]");
-    // Build meshes
-    MeshGL sphere = makeSphere(32, 64);
-    glm::vec3 camPos(0.0f, 0.0f, 13.5f);
-    glm::mat4 view = glm::lookAt(camPos, glm::vec3(0, 0, 0), glm::vec3(0, 1, 0));
-    glm::mat4 proj = glm::perspective(glm::radians(45.0f),
-                                      float(WIDTH) / float(HEIGHT),
-                                      0.1f, 100.0f);
-    glClearColor(0.08f, 0.08f, 0.10f, 1.0f);
-    float metallic = 0.0f;
-    float roughness = 0.35f;
-    glm::vec3 albedo(0.95f, 0.0f, 0.0f);
-    float ao = 1.0f;
-    // Helper clamp
-    auto clampf = [](float x, float lo, float hi)
-    { return std::max(lo, std::min(hi, x)); };
-    while (!glfwWindowShouldClose(w))
+
+    // Each face = 2 triangles = 6 indices, offset by face * 4
+    std::vector<unsigned int> idx;
+    for (int f = 0; f < 6; f++)
     {
-        glfwPollEvents();
-        // --- One-press-per-action input (avoids fast auto-repeat when key is held)
-        static int prev[GLFW_KEY_LAST + 1] = {0};
-        auto pressedOnce = [&](int key) -> bool
-        {
-            int cur = glfwGetKey(w, key);
-            bool fired = (cur == GLFW_PRESS && prev[key] != GLFW_PRESS);
-            prev[key] = cur;
-            return fired;
-        };
-        if (pressedOnce(GLFW_KEY_ESCAPE))
-            glfwSetWindowShouldClose(w, GLFW_TRUE);
-        const float step = 0.05f;
-        // cycle albedo presets to see material response better
-        if (pressedOnce(GLFW_KEY_C))
-        {
-            static int preset = 0;
-            preset = (preset + 1) % 4;
-            if (preset == 0)
-                albedo = glm::vec3(0.95f, 0.00f, 0.00f); // red
-            if (preset == 1)
-                albedo = glm::vec3(0.00f, 0.65f, 1.00f); // blue-ish
-            if (preset == 2)
-                albedo = glm::vec3(0.95f, 0.85f, 0.30f); // gold-ish base
-            if (preset == 3)
-                albedo = glm::vec3(0.90f, 0.90f, 0.90f); // neutral
-        }
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        pbr.UseShader();
-        glUniformMatrix4fv(uView, 1, GL_FALSE, &view[0][0]);
-        glUniformMatrix4fv(uProj, 1, GL_FALSE, &proj[0][0]);
-        glUniform3f(uCamPos, camPos.x, camPos.y, camPos.z);
-        float t = static_cast<float>(glfwGetTime());
-        // Circular motion around the grid
-        glm::vec3 lightPos0(6.0f * std::cos(t * 0.7f), 4.0f, 6.0f * std::sin(t * 0.7f));
-        glm::vec3 lightPos1(6.0f * std::cos(t * 0.7f + 3.14159f), 4.0f, 6.0f * std::sin(t * 0.7f + 3.14159f));
-        glm::vec3 lightPos2(0.0f, 6.0f + 1.5f * std::sin(t * 1.3f), 0.0f);
-        glm::vec3 lightPos3(8.0f * std::cos(t * 0.35f), -2.5f, 8.0f * std::sin(t * 0.35f));
-        // Intensities (HDR-ish)
-        glm::vec3 lightCol0(80.0f, 80.0f, 80.0f);
-        glm::vec3 lightCol1(50.0f, 50.0f, 50.0f);
-        glm::vec3 lightCol2(30.0f, 30.0f, 30.0f);
-        glm::vec3 lightCol3(10.0f, 10.0f, 10.0f);
-        glUniform1i(uLightCount, 4);
-        glUniform3fv(pbr.GetUniformLocation("uLightPos[0]"), 1, &lightPos0[0]);
-        glUniform3fv(pbr.GetUniformLocation("uLightPos[1]"), 1, &lightPos1[0]);
-        glUniform3fv(pbr.GetUniformLocation("uLightPos[2]"), 1, &lightPos2[0]);
-        glUniform3fv(pbr.GetUniformLocation("uLightPos[3]"), 1, &lightPos3[0]);
-        // Upload colors
-        glUniform3fv(pbr.GetUniformLocation("uLightColor[0]"), 1, &lightCol0[0]);
-        glUniform3fv(pbr.GetUniformLocation("uLightColor[1]"), 1, &lightCol1[0]);
-        glUniform3fv(pbr.GetUniformLocation("uLightColor[2]"), 1, &lightCol2[0]);
-        glUniform3fv(pbr.GetUniformLocation("uLightColor[3]"), 1, &lightCol3[0]);
-        // ---- Material constants
-        glm::vec3 albedoSRGB = albedo;
-        glm::vec3 albedoLin = srgbToLinear(albedoSRGB);
-        glUniform3f(uAlbedo, albedoLin.x, albedoLin.y, albedoLin.z);
-        glUniform1f(uAO, ao);
-        // ---- Grid parameters
-        const int rows = 5;         // metallic
-        const int cols = 5;         // roughness
-        const float spacing = 2.2f; // distance between spheres
-        const float startX = -0.5f * (cols - 1) * spacing;
-        const float startY = -0.5f * (rows - 1) * spacing;
-        // Draw spheres
-        glBindVertexArray(sphere.VAO);
-        for (int r = 0; r < rows; r++)
-        {
-            // metallic from 0 -> 1 across rows
-            float m = float(r) / float(rows - 1); // 0..1
-            glUniform1f(uMetallic, m);
-            for (int c = 0; c < cols; c++)
-            {
-                // roughness from 0.05 -> 1 across columns
-                float t = float(c) / float(cols - 1);     // 0..1
-                float rough = 0.05f + t * (1.0f - 0.05f); // 0.05..1
-                glUniform1f(uRoughness, rough);
-                float x = startX + c * spacing;
-                float y = startY + (rows - 1 - r) * spacing; // top row = r=0
-                glm::mat4 model(1.0f);
-                model = glm::translate(model, glm::vec3(x, y, 0.0f));
-                model = glm::scale(model, glm::vec3(1.0f)); // optional
-                glUniformMatrix4fv(uModel, 1, GL_FALSE, &model[0][0]);
-                glDrawElements(GL_TRIANGLES, sphere.indexCount, GL_UNSIGNED_INT, 0);
-            }
-        }
-        glBindVertexArray(0);
-        glUseProgram(0);
-        glfwSwapBuffers(w);
+        unsigned int base = f * 4;
+        idx.push_back(base + 0);
+        idx.push_back(base + 1);
+        idx.push_back(base + 2);
+        idx.push_back(base + 0);
+        idx.push_back(base + 2);
+        idx.push_back(base + 3);
     }
-    sphere.destroy();
-    return 0;
+
+    return buildIndexedMesh(v, idx);
 }
 
 // LAB 1 main
@@ -524,3 +816,211 @@ int main()
 
 //     return 0;
 // }
+
+// LAB 3 main
+int main()
+{
+    Window mainWindow(WIDTH, HEIGHT, 3, 3);
+    if (mainWindow.initialise() != 0)
+    {
+        std::cerr << "Failed to initialize window.\n";
+        return 1;
+    }
+    GLFWwindow *w = mainWindow.getWindow();
+    glfwSetWindowTitle(w, "Lab 3 - Forward Kinematics");
+    glEnable(GL_DEPTH_TEST);
+    Shader meshSh;
+    meshSh.CreateFromFiles("Shaders/Lab3/mesh.vert", "Shaders/Lab3/mesh.frag");
+
+    Shader lineSh;
+    lineSh.CreateFromFiles("Shaders/Lab3/line.vert", "Shaders/Lab3/line.frag");
+    GLuint uModel_m = meshSh.GetUniformLocation("uModel");
+    GLuint uView_m = meshSh.GetUniformLocation("uView");
+    GLuint uProj_m = meshSh.GetUniformLocation("uProj");
+    GLuint uColor_m = meshSh.GetUniformLocation("uColor");
+    GLuint uLightDir = meshSh.GetUniformLocation("uLightDir");
+
+    GLuint uModel_l = lineSh.GetUniformLocation("uModel");
+    GLuint uView_l = lineSh.GetUniformLocation("uView");
+    GLuint uProj_l = lineSh.GetUniformLocation("uProj");
+
+    meshSh.UseShader();
+    glm::vec3 camPos(0.0f, 0.0f, 13.5f);
+    glm::mat4 view = glm::lookAt(camPos, glm::vec3(0, 0, 0), glm::vec3(0, 1, 0));
+    glm::mat4 proj = glm::perspective(glm::radians(45.0f),
+                                      float(WIDTH) / float(HEIGHT),
+                                      0.1f, 100.0f);
+    glm::vec3 lightDir = glm::normalize(glm::vec3(1.0f, 1.0f, 1.0f));
+    glm::mat4 model = glm::mat4(1.0f);
+    glm::vec3 color(1.0f, 1.0f, 1.0f);
+    // Create meshes we actually want
+    MeshGL cube = makeBox(0.5f, 1.0f, 0.5f);
+    LinesGL axes = makeAxes();
+    glBindVertexArray(cube.VAO); // before the for loop
+
+    float shoulderYaw = 0.0f;
+    float shoulderPitch = 0.0f;
+    float elbowBend = glm::radians(40.0f);
+    float wristTwist = 0.0f;
+    float fingerBend = glm::radians(20.0f);
+    std::vector<Node> nodes(5); // Create nodes vector with 4 nodes
+    nodes[0].parent = -1;
+    nodes[1].parent = 0;
+    nodes[2].parent = 1;
+    nodes[3].parent = 2;
+    nodes[4].parent = 3;
+
+    nodes[1].drawFromFrame = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.5f, 0.0f));
+    nodes[2].drawFromFrame = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.45f, 0.0f));
+    nodes[3].drawFromFrame = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.35f, 0.0f));
+    nodes[4].drawFromFrame = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.25f, 0.0f));
+
+    auto rebuildFK = [&]()
+    {
+        float upperLen = 1.40f;
+        float foreLen = 0.70f;
+        float fingerLen = 0.30f;
+        // Base
+        nodes[1].drawFromFrame =
+            glm::translate(glm::mat4(1.0f), glm::vec3(0, 0.5f, 0)) *
+            glm::scale(glm::mat4(1.0f), glm::vec3(1.0f, 1.4f, 1.0f)); // taller
+
+        // thinner
+        nodes[2].drawFromFrame =
+            glm::translate(glm::mat4(1.0f), glm::vec3(0, 0.35f, 0)) *
+            glm::scale(glm::mat4(1.0f), glm::vec3(0.7f, 0.7f, 0.7f)); // smaller
+
+        // fflat and wide
+        nodes[3].drawFromFrame =
+            glm::translate(glm::mat4(1.0f), glm::vec3(0, 0.2f, 0)) *
+            glm::scale(glm::mat4(1.0f), glm::vec3(1.3f, 0.4f, 0.8f));
+
+        nodes[0].localFrame = glm::mat4(1.0f);
+        nodes[1].localFrame =
+            glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.24f, 0.0f)) *
+            glm::rotate(glm::mat4(1.0f), shoulderYaw, glm::vec3(0, 1, 0)) *
+            glm::rotate(glm::mat4(1.0f), shoulderPitch, glm::vec3(1, 0, 0));
+        nodes[2].localFrame =
+            glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, upperLen, 0.0f)) *
+            glm::rotate(glm::mat4(1.0f), elbowBend, glm::vec3(1, 0, 0));
+        nodes[3].localFrame =
+            glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, foreLen, 0.0f)) *
+            glm::rotate(glm::mat4(1.0f), wristTwist, glm::vec3(0, 1, 0));
+        nodes[4].localFrame =
+            glm::translate(glm::mat4(1.0f), glm::vec3(0, fingerLen, 0)) *
+            glm::rotate(glm::mat4(1.0f), fingerBend, glm::vec3(1, 0, 0));
+        updateWorldFrames(nodes);
+    };
+
+    rebuildFK();
+
+    float lastTime = (float)glfwGetTime();
+
+    while (!glfwWindowShouldClose(w))
+    {
+        float now = (float)glfwGetTime();
+        float dt = now - lastTime;
+        lastTime = now;
+        float speed = 1.5f;
+
+        glfwPollEvents();
+
+        if (glfwGetKey(w, GLFW_KEY_Q) == GLFW_PRESS)
+        {
+            shoulderYaw += speed * dt;
+            shoulderYaw = glm::clamp(shoulderYaw, glm::radians(-180.0f), glm::radians(180.0f));
+            rebuildFK();
+        }
+        if (glfwGetKey(w, GLFW_KEY_E) == GLFW_PRESS)
+        {
+            shoulderYaw -= speed * dt;
+            shoulderYaw = glm::clamp(shoulderYaw, glm::radians(-180.0f), glm::radians(180.0f));
+            rebuildFK();
+        }
+        if (glfwGetKey(w, GLFW_KEY_W) == GLFW_PRESS)
+        {
+            shoulderPitch += speed * dt;
+            shoulderPitch = glm::clamp(shoulderPitch, glm::radians(-90.0f), glm::radians(90.0f));
+            rebuildFK();
+        }
+        if (glfwGetKey(w, GLFW_KEY_S) == GLFW_PRESS)
+        {
+            shoulderPitch -= speed * dt;
+            shoulderPitch = glm::clamp(shoulderPitch, glm::radians(-90.0f), glm::radians(90.0f));
+            rebuildFK();
+        }
+        if (glfwGetKey(w, GLFW_KEY_R) == GLFW_PRESS)
+        {
+            elbowBend += speed * dt;
+            elbowBend = glm::clamp(elbowBend, glm::radians(0.0f), glm::radians(150.0f));
+            rebuildFK();
+        }
+        if (glfwGetKey(w, GLFW_KEY_F) == GLFW_PRESS)
+        {
+            elbowBend -= speed * dt;
+            elbowBend = glm::clamp(elbowBend, glm::radians(0.0f), glm::radians(150.0f));
+            rebuildFK();
+        }
+        if (glfwGetKey(w, GLFW_KEY_T) == GLFW_PRESS)
+        {
+            wristTwist += speed * dt;
+            wristTwist = glm::clamp(wristTwist, glm::radians(-90.0f), glm::radians(90.0f));
+            rebuildFK();
+        }
+        if (glfwGetKey(w, GLFW_KEY_G) == GLFW_PRESS)
+        {
+            wristTwist -= speed * dt;
+            wristTwist = glm::clamp(wristTwist, glm::radians(-90.0f), glm::radians(90.0f));
+            rebuildFK();
+        }
+        if (glfwGetKey(w, GLFW_KEY_Y) == GLFW_PRESS)
+        {
+            fingerBend += speed * dt;
+            fingerBend = glm::clamp(fingerBend, glm::radians(0.0f), glm::radians(90.0f));
+            rebuildFK();
+        }
+        if (glfwGetKey(w, GLFW_KEY_H) == GLFW_PRESS)
+        {
+            fingerBend -= speed * dt;
+            fingerBend = glm::clamp(fingerBend, glm::radians(0.0f), glm::radians(90.0f));
+            rebuildFK();
+        }
+
+        glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+        // drawing goes here
+        // draw cube
+        meshSh.UseShader();
+        glUniformMatrix4fv(uView_m, 1, GL_FALSE, glm::value_ptr(view));
+        glUniformMatrix4fv(uProj_m, 1, GL_FALSE, glm::value_ptr(proj));
+        glUniform3f(uLightDir, lightDir.x, lightDir.y, lightDir.z);
+        // for each object
+        glBindVertexArray(cube.VAO); // before the for loop
+        for (auto &n : nodes)
+        {
+            glm::mat4 model = n.worldFrame * n.drawFromFrame;
+            glUniformMatrix4fv(uModel_m, 1, GL_FALSE, &model[0][0]);
+            glUniform3f(uColor_m, n.color.x, n.color.y, n.color.z);
+            glDrawElements(GL_TRIANGLES, cube.indexCount, GL_UNSIGNED_INT, 0);
+        }
+        glBindVertexArray(0);
+
+        // drawaxes
+        lineSh.UseShader();
+        glUniformMatrix4fv(uView_l, 1, GL_FALSE, glm::value_ptr(view));
+        glUniformMatrix4fv(uProj_l, 1, GL_FALSE, glm::value_ptr(proj));
+
+        glBindVertexArray(axes.VAO);
+        for (auto &n : nodes)
+        {
+            glUniformMatrix4fv(uModel_l, 1, GL_FALSE, &n.worldFrame[0][0]);
+            glDrawArrays(GL_LINES, 0, axes.vertexCount);
+        }
+        glBindVertexArray(0);
+        glfwSwapBuffers(w);
+    }
+    cube.destroy();
+    axes.destroy();
+    return 0;
+}
